@@ -1,0 +1,1653 @@
+<!doctype html>
+<!--
+  Ocean with Procedural Fish v2
+  - 4 Fish Groups with different behaviors
+  - Group 1: Medium Procedural Fish (AI navigation with Boid Separation)
+  - Group 2: Small Simple Fish (Fast circular swimming)
+  - Group 3: Big Procedural Fish (Fast circular swimming, large radius)
+  - Group 4: Stingray (Gliding motion, elegant swimming)
+  - Refactored with clear CONFIG structure
+  - Support all devices with control hints
+-->
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <link rel="shortcut icon" href="#"><!-- fix favicon.ico -->
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Ocean with Fish 4 Groups</title>
+  <style>
+    body { margin: 0; overflow: hidden; font-family: sans-serif; }
+    canvas { display: block; }
+    #overlay {
+      position: absolute;
+      top: 20px;
+      left: 20px;
+      color: #fff;
+      text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+      pointer-events: none;
+      z-index: 10;
+    }
+    
+    /* Control Hints Styles */
+    .control-hints {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: rgba(0, 0, 0, 0.8);
+      -webkit-backdrop-filter: blur(10px);
+      backdrop-filter: blur(10px);
+      padding: 12px 16px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-family: monospace;
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.9);
+      z-index: 999;
+      transition: opacity 0.3s ease;
+      max-width: 200px;
+    }
+    .control-hints:hover { opacity: 0.7; }
+    .hint-icon { position: relative; min-width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; }
+    
+    /* Mouse Icon */
+    .mouse-icon { position: relative; width: 20px; height: 28px; }
+    .mouse-body { width: 20px; height: 28px; border: 2px solid rgba(255, 255, 255, 0.8); border-radius: 10px; background: rgba(255, 255, 255, 0.1); position: relative; }
+    .mouse-wheel { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); width: 2px; height: 6px; background: rgba(255, 255, 255, 0.6); border-radius: 1px; animation: mouseScroll 2s ease-in-out infinite; }
+    .mouse-click { position: absolute; top: -5px; left: 2px; width: 8px; height: 12px; border: 1px solid rgba(255, 255, 255, 0.5); border-radius: 4px 4px 0 0; background: rgba(255, 255, 255, 0.1); animation: mouseClick 3s ease-in-out infinite; }
+    
+    /* Touch Icon (Mobile) */
+    .touch-icon { position: relative; width: 24px; height: 24px; }
+    .finger { position: absolute; width: 8px; height: 12px; background: rgba(255, 255, 255, 0.8); border-radius: 4px; top: 6px; left: 6px; animation: touchMove 3s ease-in-out infinite; }
+    .finger-2 { left: 16px; animation-delay: 0.1s; animation-name: touchMove2; }
+    
+    /* Tablet Icon */
+    .tablet-icon { position: relative; width: 28px; height: 20px; }
+    .tablet-body { width: 28px; height: 20px; border: 2px solid rgba(255, 255, 255, 0.8); border-radius: 4px; background: rgba(255, 255, 255, 0.1); position: relative; }
+    .tablet-finger { position: absolute; width: 6px; height: 8px; background: rgba(255, 255, 255, 0.8); border-radius: 3px; top: 6px; left: 8px; animation: tabletTouch 3s ease-in-out infinite; }
+    .tablet-finger-2 { left: 16px; animation-delay: 0.2s; animation-name: tabletTouch2; }
+    
+    /* Hybrid Icon (Touch + Mouse) */
+    .hybrid-icon { position: relative; width: 32px; height: 28px; }
+    .hybrid-mouse { position: absolute; width: 16px; height: 22px; border: 1.5px solid rgba(255, 255, 255, 0.6); border-radius: 8px; background: rgba(255, 255, 255, 0.05); left: 0; top: 3px; }
+    .hybrid-touch { position: absolute; width: 12px; height: 16px; border: 1.5px solid rgba(255, 255, 255, 0.6); border-radius: 3px; background: rgba(255, 255, 255, 0.05); right: 0; top: 0; }
+    .hybrid-finger { position: absolute; width: 4px; height: 6px; background: rgba(255, 255, 255, 0.7); border-radius: 2px; top: 5px; left: 2px; animation: hybridTouch 2.5s ease-in-out infinite; }
+    
+    .hint-text { line-height: 1.3; font-size: 11px; color: rgba(255, 255, 255, 0.85); }
+    
+    /* Animations */
+    @keyframes mouseScroll { 0%, 100% { transform: translateX(-50%) translateY(0); } 50% { transform: translateX(-50%) translateY(3px); } }
+    @keyframes mouseClick { 0%, 90%, 100% { background: rgba(255, 255, 255, 0.1); } 5%, 15% { background: rgba(255, 255, 255, 0.4); } }
+    @keyframes touchMove { 0%, 100% { transform: translate(0, 0); opacity: 0.8; } 50% { transform: translate(8px, -4px); opacity: 1; } }
+    @keyframes touchMove2 { 0%, 100% { transform: translate(0, 0); opacity: 0.8; } 50% { transform: translate(-8px, -4px); opacity: 1; } }
+    @keyframes tabletTouch { 0%, 100% { transform: translate(0, 0); opacity: 0.8; } 50% { transform: translate(6px, -2px); opacity: 1; } }
+    @keyframes tabletTouch2 { 0%, 100% { transform: translate(0, 0); opacity: 0.8; } 50% { transform: translate(-6px, -2px); opacity: 1; } }
+    @keyframes hybridTouch { 0%, 100% { opacity: 0.7; } 50% { opacity: 1; transform: scale(1.2); } }
+    
+    .hidden { display: none; }
+    
+    /* Mobile Responsive */
+    @media (max-width: 480px) {
+      .control-hints { 
+        bottom: 20px; 
+        right: 15px; 
+        padding: 8px 10px; 
+        font-size: 10px; 
+        max-width: 140px; 
+        flex-direction: column; 
+        text-align: center; 
+        gap: 8px; 
+        background: rgba(0,0,0,0.3); 
+        opacity: 0.7; 
+      }
+      .hint-icon { min-width: auto; height: 24px; margin: 0 auto; }
+      .hint-text { font-size: 9px; line-height: 1.2; text-align: center; }
+      #overlay { font-size: 12px; opacity: 0.8; }
+    }
+    
+    @media (max-width: 768px) and (min-width: 481px) {
+      .control-hints { 
+        bottom: 20px; 
+        right: 15px; 
+        padding: 10px 14px; 
+        font-size: 11px; 
+        max-width: 180px; 
+        background: rgba(0,0,0,0.3); 
+        opacity: 0.7; 
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="overlay">
+    <h2 style="margin:0">🌊 Ocean Ecosystem</h2>
+    <p style="opacity:0.8">🐟 4 Fish Groups with Different Behaviors</p>
+  </div>
+  
+  <!-- Control Hints -->
+  <div id="controlHints" class="control-hints">
+    <div class="hint-icon">
+      <div class="mouse-icon" id="mouseIcon">
+        <div class="mouse-body"></div>
+        <div class="mouse-wheel"></div>
+        <div class="mouse-click"></div>
+      </div>
+      <div class="touch-icon hidden" id="touchIcon">
+        <div class="finger"></div>
+        <div class="finger finger-2"></div>
+      </div>
+      <div class="tablet-icon hidden" id="tabletIcon">
+        <div class="tablet-body"></div>
+        <div class="tablet-finger"></div>
+        <div class="tablet-finger tablet-finger-2"></div>
+      </div>
+      <div class="hybrid-icon hidden" id="hybridIcon">
+        <div class="hybrid-mouse"></div>
+        <div class="hybrid-touch">
+          <div class="hybrid-finger"></div>
+        </div>
+      </div>
+    </div>
+    <div class="hint-text">
+      <span id="pcHint">คลิกซ้าย + ลาก: หมุนกล้อง<br>ล้อเมาส์: ซูมเข้า/ออก</span>
+      <span id="mobileHint" class="hidden">1 นิ้ว: ลากหมุนกล้อง<br>2 นิ้ว: หุบ/ขยายซูม</span>
+      <span id="tabletHint" class="hidden">1 นิ้ว: ลากหมุนกล้อง<br>2 นิ้ว: หุบ/ขยายซูม</span>
+      <span id="hybridHint" class="hidden">เมาส์/สัมผัส + ลาก: หมุน<br>Scroll/Pinch: ซูม</span>
+    </div>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.150.1/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.150.1/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // ========== CONFIGURATION ==========
+    // Fish  Group 1,4 Credit  https://codepen.io/prisoner849/pen/bGgQmrX
+    const CONFIG = {
+      // Group 1: Medium Procedural Fish (AI navigation with Boid Separation)
+      mediumFish: {
+        enabled: true,
+        count: 10,
+        scale: { min: 0.2, max: 0.35 },
+        speed: { min: 3.5, max: 6.0 },
+        turnSpeed: 0.15,
+        behavior: 'wander', // AI navigation
+        collisionPushStrength: 5.0,
+        boundingSphereMultiplier: 3.5,
+        wanderRadius: 70,
+        centerPoint: new THREE.Vector3(0, -5, 0),
+        depthRange: { min: -3, max: -10 },
+        // Boid Separation Logic (reduced for better forward movement)
+        separationRadius: 6.0,
+        separationStrength: 1.2
+      },
+      
+      // Group 2: Small Simple Fish (Fast circular swimming)
+      smallFish: {
+        enabled: true,
+        count: 40,
+        scale: 0.5,
+        speed: { min: 0.15, max: 0.8 },
+        behavior: 'circular', // Circular swimming
+        circularRadius: { min: 25, max: 45 },
+        circularSpeed: 0.8,
+        depthRange: { min: -3, max: -8 }
+      },
+      
+      // Group 3: Big Procedural Fish (Fast circular swimming, large radius)
+      bigFish: {
+        enabled: true,
+        count: 8,
+        scale: { min: 0.5, max: 2 },
+        speed: { min: 1.0, max: 2.0 },
+        behavior: 'circular', // Circular swimming
+        circularRadius: { min: 40, max: 70 },
+        circularSpeed: 0.6,
+        depthRange: { min: -2, max: -7 }
+      },
+      
+      // Group 4: Stingray (Gliding motion)
+      stingray: {
+        enabled: true,
+        count: 5,
+        scaleRange: { min: 0.8, max: 2.5 },
+        giantChance: 0.15,
+        giantScale: { min: 3.5, max: 5.5 },
+        speed: { min: 0.12, max: 0.2 },
+        turnSpeed: 0.012,
+        flapStrength: 0.6,
+        flapSpeed: 0.75,
+        bodyDepth: 0.45,
+        wingTaper: 0.15,
+        tailCount: 18,
+        bodyColor: 0x2a5a7a,
+        eyeColor: 0x4488ff,
+        tailColor: 0x1a3a4a,
+        depthRange: { min: -20, max: -12 },
+        separationDist: 15,
+        separationForce: 0.05
+      },
+      
+      // Environment bounds
+      bounds: {
+        x: { min: -80, max: 80 },
+        y: { min: -10, max: -2 },
+        z: { min: -80, max: 80 }
+      },
+      
+      // Ocean settings
+      ocean: {
+        size: 300,
+        segments: 128,
+        deepColor: 0x011627,
+        surfaceColor: 0x2ec4b6
+      },
+      
+      // Scene settings
+      scene: {
+        backgroundColor: 0x050b1a,
+        fogNear: 40,
+        fogFar: 120
+      },
+      
+      // Camera settings
+      camera: {
+        position: { x: 0, y: 18, z: 55 },
+        target: { x: 0, y: 0, z: 0 },
+        minDistance: 20,
+        maxDistance: 100,
+        maxPolarAngle: 120 // degrees
+      }
+    };
+
+    // ========== OCEAN SHADERS (Gerstner Wave) ==========
+    const waterVertexShader = `
+      uniform float uTime;
+      varying vec3 vNormal;
+      varying vec3 vWorldPosition;
+      varying vec2 vUv;
+
+      struct Wave {
+        float direction;
+        float steepness;
+        float wavelength;
+      };
+
+      vec3 GerstnerWave(Wave wave, vec3 p, inout vec3 tangent, inout vec3 binormal) {
+        float k = 2.0 * 3.14159 / wave.wavelength;
+        float c = sqrt(9.8 / k);
+        vec2 d = normalize(vec2(cos(wave.direction), sin(wave.direction)));
+        float f = k * (dot(d, p.xz) - c * uTime);
+        float a = wave.steepness / k;
+
+        tangent += vec3(
+          -d.x * d.x * (wave.steepness * sin(f)),
+          d.x * (wave.steepness * cos(f)),
+          -d.x * d.y * (wave.steepness * sin(f))
+        );
+        binormal += vec3(
+          -d.x * d.y * (wave.steepness * sin(f)),
+          d.y * (wave.steepness * cos(f)),
+          -d.y * d.y * (wave.steepness * sin(f))
+        );
+
+        return vec3(
+          d.x * (a * cos(f)),
+          a * sin(f),
+          d.y * (a * cos(f))
+        );
+      }
+
+      void main() {
+        vUv = uv;
+        vec3 gridPoint = position;
+        vec3 tangent = vec3(1.0, 0.0, 0.0);
+        vec3 binormal = vec3(0.0, 0.0, 1.0);
+        vec3 p = gridPoint;
+
+        // 3 wave layers for smooth, visible ocean
+        p += GerstnerWave(Wave(0.0, 0.2, 25.0), gridPoint, tangent, binormal);
+        p += GerstnerWave(Wave(0.8, 0.15, 12.0), gridPoint, tangent, binormal);
+        p += GerstnerWave(Wave(-0.4, 0.1, 7.0), gridPoint, tangent, binormal);
+
+        vNormal = normalize(cross(binormal, tangent));
+        vec4 worldPos = modelMatrix * vec4(p, 1.0);
+        vWorldPosition = worldPos.xyz;
+        
+        gl_Position = projectionMatrix * viewMatrix * worldPos;
+      }
+    `;
+
+    const waterFragmentShader = `
+      uniform vec3 uDeepColor;
+      uniform vec3 uSurfaceColor;
+      uniform vec3 uLightPos;
+      uniform float uTime;
+      varying vec3 vNormal;
+      varying vec3 vWorldPosition;
+
+      void main() {
+        vec3 viewDir = normalize(cameraPosition - vWorldPosition);
+        vec3 lightDir = normalize(uLightPos - vWorldPosition);
+        
+        // Fix normal direction for underwater view
+        vec3 normal = vNormal;
+        if (!gl_FrontFacing) {
+          normal = -normal;
+        }
+        
+        // Fresnel Effect (reduced to prevent flickering)
+        float fresnel = pow(1.0 - max(dot(normal, viewDir), 0.0), 1.5);
+        fresnel = clamp(fresnel, 0.0, 1.0);
+        
+        // Specular (reduced to prevent lightning effect)
+        vec3 reflectDir = reflect(-lightDir, normal);
+        float spec = pow(max(dot(viewDir, reflectDir), 0.0), 32.0);
+        spec = clamp(spec, 0.0, 1.0);
+        
+        vec3 color = mix(uDeepColor, uSurfaceColor, normal.y * 0.65 + 0.45);
+        color = mix(color, vec3(0.9, 0.95, 1.0), fresnel * 0.08);
+        color += spec * 0.1;
+        
+        // Add subtle underwater tint when viewing from below
+        if (!gl_FrontFacing) {
+          color = mix(color, vec3(0.4, 0.7, 0.8), 0.3);
+        }
+        
+        gl_FragColor = vec4(color, 0.9);
+      }
+    `;
+
+    // ========== FISH SHADERS ==========
+    const SHADER_NOISE = `
+      float N(vec2 st) {
+        return fract(sin(dot(st.xy, vec2(12.9898, 78.233))) * 43758.5453123);
+      }
+      
+      float smoothNoise(vec2 ip) {
+        vec2 lv = fract(ip);
+        vec2 id = floor(ip);
+        lv = lv * lv * (3. - 2. * lv);
+        
+        float bl = N(id);
+        float br = N(id + vec2(1, 0));
+        float b = mix(bl, br, lv.x);
+        
+        float tl = N(id + vec2(0, 1));
+        float tr = N(id + vec2(1, 1));
+        float t = mix(tl, tr, lv.x);
+        
+        return mix(b, t, lv.y);
+      }
+    `;
+
+    const smallFishVertexShader = `
+      varying vec2 vUv;
+      uniform float uTime;
+      uniform float uOffset;
+      void main() {
+        vUv = uv;
+        vec3 pos = position;
+        float tailWag = sin(uTime * 8.0 + pos.x * 2.0 + uOffset) * 0.15;
+        pos.z += tailWag * smoothstep(-0.5, 0.5, pos.x);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+      }
+    `;
+
+    const smallFishFragmentShader = `
+      varying vec2 vUv;
+      uniform vec3 uColor;
+      void main() {
+        float stripes = sin(vUv.x * 15.0) * 0.5 + 0.5;
+        vec3 color = mix(uColor, uColor * 0.4, stripes * 0.2);
+        color = mix(color * 0.5, color, vUv.y);
+        gl_FragColor = vec4(color, 1.0);
+      }
+    `;
+
+    // ========== PROCEDURAL FISH GEOMETRY FACTORY ==========
+    class ProceduralFishGeometry {
+      static create() {
+        const divisions = 200;
+        
+        const topCurve = new THREE.CatmullRomCurve3([
+          [0, 0], [0.1, 0.15], [1, 0.75], [3.5, 1.5],
+          [9, 0.5], [9.5, 0.45], [10, 0.55]
+        ].map(p => new THREE.Vector3(p[0], p[1], 0)));
+        const topPoints = topCurve.getSpacedPoints(100);
+        
+        const bottomCurve = new THREE.CatmullRomCurve3([
+          [0, 0], [0.1, -0.15], [0.5, -0.35], [4.5, -1],
+          [8, -0.6], [9.5, -0.45], [10, -0.55]
+        ].map(p => new THREE.Vector3(p[0], p[1], 0)));
+        const bottomPoints = bottomCurve.getSpacedPoints(100);
+        
+        const sideCurve = new THREE.CatmullRomCurve3([
+          [0, 0, 0], [0.1, 0, 0.125], [1, 0, 0.375],
+          [4, -0.25, 0.6], [8, 0, 0.25], [10, 0, 0.05]
+        ].map(p => new THREE.Vector3(p[0], p[1], p[2])));
+        const sidePoints = sideCurve.getSpacedPoints(100);
+        
+        const frames = this._computeFrames(divisions, topPoints, bottomPoints, sidePoints);
+        
+        const pts = [];
+        const parts = [];
+        frames.forEach(f => {
+          f.forEach(p => {
+            pts.push(p.x, p.y, p.z);
+            parts.push(0);
+          });
+        });
+        
+        const gTail = this._createTailFin(divisions, frames);
+        
+        const dorsalCurve = new THREE.CatmullRomCurve3([
+          [3, 1.45], [3.25, 2.25], [3.75, 3], [6, 2], [7, 1]
+        ].map(p => new THREE.Vector3(p[0], p[1], 0)));
+        const dorsalPoints = dorsalCurve.getSpacedPoints(100);
+        const gDorsal = this._createFin(topPoints, dorsalPoints, true);
+        
+        const rectCurve = new THREE.CatmullRomCurve3([
+          [6, -0.9], [7.25, -1.5], [7.5, -0.75]
+        ].map(p => new THREE.Vector3(p[0], p[1], 0)));
+        const rectPoints = rectCurve.getSpacedPoints(40);
+        const gRect = this._createFin(bottomPoints, rectPoints, false);
+        
+        const pelvicCurve = new THREE.CatmullRomCurve3([
+          [2.25, -0.7], [3.75, -2], [4, -1]
+        ].map(p => new THREE.Vector3(p[0], p[1], 0)));
+        const pelvicPoints = pelvicCurve.getSpacedPoints(40);
+        const gPelvic = this._createFin(bottomPoints, pelvicPoints, false);
+        gPelvic.translate(0, 0.6, 0);
+        
+        const gPelvicL = gPelvic.clone();
+        gPelvicL.rotateX(THREE.MathUtils.degToRad(-20));
+        gPelvicL.translate(0, -0.6, 0);
+        
+        const gPelvicR = gPelvic.clone();
+        gPelvicR.rotateX(THREE.MathUtils.degToRad(20));
+        gPelvicR.translate(0, -0.6, 0);
+        
+        const bodyGeom = new THREE.PlaneGeometry(1, 1, divisions, frames.length - 1);
+        bodyGeom.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+        bodyGeom.setAttribute("parts", new THREE.Float32BufferAttribute(parts, 1));
+        bodyGeom.computeVertexNormals();
+        
+        return BufferGeometryUtils.mergeBufferGeometries([
+          bodyGeom, gTail, gDorsal, gRect, gPelvicL, gPelvicR
+        ]);
+      }
+      
+      static _computeFrames(divisions, topPoints, bottomPoints, sidePoints) {
+        const frames = [];
+        const step = 0.05;
+        
+        frames.push(new Array(divisions + 1).fill(0).map(() => new THREE.Vector3()));
+        
+        for (let i = step; i < 10; i += step) {
+          frames.push(this._getFrame(i, topPoints, bottomPoints, sidePoints, divisions));
+        }
+        
+        frames.push(this._getFramePoints(
+          topPoints[100], bottomPoints[100], sidePoints[100], divisions
+        ));
+        
+        return frames;
+      }
+      
+      static _getFrame(x, topPoints, bottomPoints, sidePoints, divisions) {
+        const top = this._getPoint(topPoints, x);
+        const bottom = this._getPoint(bottomPoints, x);
+        const side = this._getPoint(sidePoints, x);
+        return this._getFramePoints(top, bottom, side, divisions);
+      }
+      
+      static _getFramePoints(top, bottom, side, divisions) {
+        const sideR = side;
+        const sideL = sideR.clone().setZ(sideR.z * -1);
+        const baseCurve = new THREE.CatmullRomCurve3([bottom, sideR, top, sideL], true);
+        return baseCurve.getSpacedPoints(divisions);
+      }
+      
+      static _getPoint(curvePoints, x) {
+        const v = new THREE.Vector3();
+        for (let i = 0; i < curvePoints.length - 1; i++) {
+          const i1 = curvePoints[i];
+          const i2 = curvePoints[i + 1];
+          if (x >= i1.x && x <= i2.x) {
+            const a = (x - i1.x) / (i2.x - i1.x);
+            return v.lerpVectors(i1, i2, a);
+          }
+        }
+        return v;
+      }
+      
+      static _createTailFin(divisions, frames) {
+        const tailCurve = new THREE.CatmullRomCurve3([
+          [11, -1], [12.5, -1.5], [12, 0], [12.5, 1.5], [11, 1]
+        ].map(p => new THREE.Vector3(p[0], p[1], p[2])));
+        
+        const tailPoints = tailCurve.getPoints(divisions / 2);
+        const tailPointsRev = tailPoints.map(p => p).reverse();
+        tailPointsRev.shift();
+        const fullTailPoints = tailPoints.concat(tailPointsRev);
+        
+        const tailfinSlices = 5;
+        const tailRatioStep = 1 / tailfinSlices;
+        const vTemp = new THREE.Vector3();
+        const tailPts = [];
+        const tailParts = [];
+        
+        for (let i = 0; i <= tailfinSlices; i++) {
+          const ratio = i * tailRatioStep;
+          frames[frames.length - 1].forEach((p, idx) => {
+            vTemp.lerpVectors(p, fullTailPoints[idx], ratio);
+            tailPts.push(vTemp.x, vTemp.y, vTemp.z);
+            tailParts.push(1);
+          });
+        }
+        
+        const gTail = new THREE.PlaneGeometry(1, 1, divisions, tailfinSlices);
+        gTail.setAttribute("position", new THREE.Float32BufferAttribute(tailPts, 3));
+        gTail.setAttribute("parts", new THREE.Float32BufferAttribute(tailParts, 1));
+        gTail.computeVertexNormals();
+        return gTail;
+      }
+      
+      static _createFin(basePoints, contourPoints, isTop) {
+        const shift = 0.05;
+        const shiftSign = isTop ? 1 : -1;
+        const vAdd = new THREE.Vector3(0, -shift * shiftSign, 0);
+        
+        const basePts = contourPoints.map(p => 
+          this._getPoint(basePoints, p.x).add(vAdd.clone())
+        );
+        
+        const basePtsRev = basePts.map(p => p.clone()).reverse();
+        basePtsRev.shift();
+        
+        const contourPointsRev = contourPoints.map(p => p.clone()).reverse();
+        contourPointsRev.shift();
+        
+        basePts.forEach((p, idx, arr) => {
+          if (idx > 0 && idx < arr.length - 1) p.setZ(shift * shiftSign);
+        });
+        
+        basePtsRev.forEach((p, idx, arr) => {
+          if (idx < arr.length - 1) p.setZ(-shift * shiftSign);
+        });
+        
+        const fullPoints = [].concat(contourPoints, contourPointsRev, basePts, basePtsRev);
+        const ps = [];
+        const parts = [];
+        
+        fullPoints.forEach(p => {
+          ps.push(p.x, p.y, p.z);
+          parts.push(1);
+        });
+        
+        const plane = new THREE.PlaneGeometry(1, 1, (contourPoints.length - 1) * 2, 1);
+        plane.setAttribute("position", new THREE.Float32BufferAttribute(ps, 3));
+        plane.setAttribute("parts", new THREE.Float32BufferAttribute(parts, 1));
+        plane.computeVertexNormals();
+        return plane;
+      }
+    }
+
+    // ========== PROCEDURAL FISH MATERIAL FACTORY ==========
+    class ProceduralFishMaterial {
+      static create(color) {
+        const m = new THREE.MeshPhongMaterial({
+          color: color,
+          shininess: 120,
+          specular: 0xffffff,
+          wireframe: false,
+          onBeforeCompile: shader => {
+            shader.uniforms.time = m.userData.uniforms.time;
+            shader.uniforms.totalLength = m.userData.uniforms.totalLength;
+            
+            shader.vertexShader = `
+              uniform float time;
+              uniform float totalLength;
+              attribute float parts;
+              varying float vParts;
+              varying vec4 vPos;
+              varying vec3 vN;
+              
+              float getWave(float x) {
+                float currX = mod(x - (time * 4.), 3.1415926535 * 2.);
+                return sin(currX) * 0.375 * pow((x / totalLength), 2.);
+              }
+              
+              float getAngle(float x) {
+                float d = 0.001;
+                float dz = getWave(x + d) - getWave(x);
+                return atan(dz, d);
+              }
+              
+              mat4 rotationMatrix(vec3 axis, float angle) {
+                axis = normalize(axis);
+                float s = sin(angle);
+                float c = cos(angle);
+                float oc = 1.0 - c;
+                return mat4(
+                  oc * axis.x * axis.x + c, oc * axis.x * axis.y - axis.z * s, oc * axis.z * axis.x + axis.y * s, 0.0,
+                  oc * axis.x * axis.y + axis.z * s, oc * axis.y * axis.y + c, oc * axis.y * axis.z - axis.x * s, 0.0,
+                  oc * axis.z * axis.x - axis.y * s, oc * axis.y * axis.z + axis.x * s, oc * axis.z * axis.z + c, 0.0,
+                  0.0, 0.0, 0.0, 1.0
+                );
+              }
+              
+              vec3 rotate(vec3 v, vec3 axis, float angle) {
+                mat4 m = rotationMatrix(axis, angle);
+                return (m * vec4(v, 1.0)).xyz;
+              }
+              
+              ${shader.vertexShader}
+            `.replace(
+              `#include <beginnormal_vertex>`,
+              `#include <beginnormal_vertex>
+                float ang = getAngle(position.x);
+                objectNormal = normalize(rotate(vec3(normal), vec3(0, 1, 0), ang));
+                vN = objectNormal;
+              `
+            ).replace(
+              `#include <begin_vertex>`,
+              `#include <begin_vertex>
+                vParts = parts;
+                transformed.z += getWave(position.x);
+                vPos = modelMatrix * vec4(transformed, 1.0);
+              `
+            );
+            
+            shader.fragmentShader = `
+              uniform float time;
+              varying float vParts;
+              varying vec4 vPos;
+              varying vec3 vN;
+              ${SHADER_NOISE}
+              ${shader.fragmentShader}
+            `.replace(
+              `vec4 diffuseColor = vec4( diffuse, opacity );`,
+              `
+                vec3 col = diffuse;
+                float parts = floor(vParts + 0.01);
+                
+                if (parts == 0.) {
+                  col = diffuse;
+                  float wave = sin(vUv.y * PI2 * 6.) * 0.5 + 0.5;
+                  col *= wave * 0.25 + 0.85;
+                  col = mix(diffuse, col, smoothstep(0.9, 0.5, abs(vUv.x - 0.5) * 2.));
+                  col = mix(col, diffuse * 0.65, smoothstep(0.2, 0.0, vUv.y));
+                  
+                  float head = abs(sin(vUv.x * PI2));
+                  head = head * 0.05 + 0.175;
+                  col = mix(diffuse * 0.7, col, smoothstep(1. - head, 1. - (head + 0.025), vUv.y));
+                  
+                  vec2 eyeUv = vUv;
+                  eyeUv.x = abs(vUv.x - 0.5) * 0.35;
+                  float eyeDist = distance(vec2(0.07, 0.875), eyeUv);
+                  float eye = smoothstep(0.02, 0.0175, eyeDist);
+                  col = mix(col, vec3(1, 1, 0) * 0.5, eye);
+                  eye = smoothstep(0.015, 0.0125, eyeDist);
+                  col = mix(col, vec3(0.1), eye);
+                  
+                  vec2 mouthUv = vUv;
+                  mouthUv.x = abs(vUv.x - 0.5) * 2.;
+                  mouthUv.x -= mouthUv.y * 0.25;
+                  float mouth = 1. - (cos(mouthUv.x * PI2) * 0.5 + 0.5);
+                  mouth = pow(mouth, 64.) * 0.05 + 0.001;
+                  mouth = 1. - mouth;
+                  col = mix(diffuse * 0.4, col, smoothstep(mouth, mouth - 0.001, mouthUv.y));
+                }
+                
+                if (parts == 1.) {
+                  col = (vec3(0.375, 0.1, 0.05) * 4.5) * diffuse;
+                  float wave = sin(vUv.x * PI2 * 70.) * 0.5 + 0.5;
+                  wave *= sin(vUv.y * PI2 * 5.) * 0.5 + 0.5;
+                  col *= wave * 0.35 + 0.85;
+                  vec2 tailUv = vUv;
+                  tailUv.y -= 0.5;
+                  tailUv.y = abs(tailUv.y) * 2.;
+                  col = mix(diffuse * 0.25, col, smoothstep(1., 0.5, tailUv.y));
+                }
+                
+                vec4 diffuseColor = vec4(col, opacity);
+              `
+            );
+          }
+        });
+        
+        m.defines = { "USE_UV": " " };
+        m.userData = {
+          uniforms: {
+            time: { value: 0 },
+            totalLength: { value: 0 }
+          }
+        };
+        
+        return m;
+      }
+    }
+
+    // ========== GROUP 1: MEDIUM FISH WITH AI NAVIGATION + BOID SEPARATION ==========
+    class MediumFish {
+      constructor(color, scale, scene, sharedGeometry) {
+        this.mesh = new THREE.Mesh(sharedGeometry, ProceduralFishMaterial.create(color));
+        this.mesh.scale.setScalar(scale);
+        
+        this.scale = scale;
+        this.speed = CONFIG.mediumFish.speed.min + Math.random() * (CONFIG.mediumFish.speed.max - CONFIG.mediumFish.speed.min);
+        this.boundingRadius = scale * CONFIG.mediumFish.boundingSphereMultiplier;
+        
+        this.velocity = new THREE.Vector3();
+        this.dodgeVelocity = new THREE.Vector3();
+        this.separationVelocity = new THREE.Vector3();
+        this.dodgeDecay = 0.92;
+        
+        this.target = new THREE.Vector3();
+        this.targetTimer = 0;
+        this.targetDuration = 3 + Math.random() * 4;
+        
+        this._tempVec = new THREE.Vector3();
+        
+        const angle = Math.random() * Math.PI * 2;
+        const radius = 5 + Math.random() * 15;
+        const initialDepth = CONFIG.mediumFish.depthRange.min + Math.random() * (CONFIG.mediumFish.depthRange.max - CONFIG.mediumFish.depthRange.min);
+        
+        this.mesh.position.set(
+          CONFIG.mediumFish.centerPoint.x + Math.cos(angle) * radius,
+          initialDepth,
+          CONFIG.mediumFish.centerPoint.z + Math.sin(angle) * radius
+        );
+        
+        // Lock depth - fish will stay at this depth level (no oscillation)
+        this.fixedDepth = initialDepth;
+        
+        this.setNewTarget();
+        scene.add(this.mesh);
+      }
+      
+      setNewTarget() {
+        const angle = Math.random() * Math.PI * 2;
+        const radius = Math.random() * CONFIG.mediumFish.wanderRadius;
+        
+        // Target on XZ plane only - Y stays at fixedDepth
+        this.target.set(
+          CONFIG.mediumFish.centerPoint.x + Math.cos(angle) * radius,
+          this.fixedDepth,
+          CONFIG.mediumFish.centerPoint.z + Math.sin(angle) * radius
+        );
+        
+        this.target.x = Math.max(CONFIG.bounds.x.min, Math.min(CONFIG.bounds.x.max, this.target.x));
+        this.target.z = Math.max(CONFIG.bounds.z.min, Math.min(CONFIG.bounds.z.max, this.target.z));
+        
+        this.targetTimer = 0;
+      }
+      
+      update(time, delta) {
+        if (this.mesh.material && this.mesh.material.userData.uniforms) {
+          this.mesh.material.userData.uniforms.time.value = time * 1.5;
+        }
+        
+        this.targetTimer += delta;
+        if (this.targetTimer > this.targetDuration || this.mesh.position.distanceTo(this.target) < 8) {
+          this.setNewTarget();
+        }
+        
+        // Calculate direction to target (XZ plane only)
+        this._tempVec.set(
+          this.target.x - this.mesh.position.x,
+          0,
+          this.target.z - this.mesh.position.z
+        ).normalize();
+        
+        const targetAngle = Math.atan2(this._tempVec.x, this._tempVec.z);
+        let angleDiff = targetAngle - this.mesh.rotation.y;
+        angleDiff = Math.atan2(Math.sin(angleDiff), Math.cos(angleDiff));
+        this.mesh.rotation.y += angleDiff * CONFIG.mediumFish.turnSpeed;
+        
+        const forwardX = Math.sin(this.mesh.rotation.y);
+        const forwardZ = Math.cos(this.mesh.rotation.y);
+        
+        // Move forward on XZ plane
+        this.mesh.position.x += forwardX * this.speed * delta;
+        this.mesh.position.z += forwardZ * this.speed * delta;
+        
+        // Apply separation and collision avoidance (XZ plane)
+        this.mesh.position.add(this.separationVelocity.clone().multiplyScalar(delta));
+        this.mesh.position.add(this.dodgeVelocity.clone().multiplyScalar(delta));
+        
+        this.separationVelocity.multiplyScalar(this.dodgeDecay);
+        this.dodgeVelocity.multiplyScalar(this.dodgeDecay);
+        
+        // Clamp XZ position to bounds
+        this.mesh.position.x = Math.max(CONFIG.bounds.x.min, Math.min(CONFIG.bounds.x.max, this.mesh.position.x));
+        this.mesh.position.z = Math.max(CONFIG.bounds.z.min, Math.min(CONFIG.bounds.z.max, this.mesh.position.z));
+        
+        // Y position: fixed depth (no oscillation - swim freely on horizontal plane only)
+        this.mesh.position.y = this.fixedDepth;
+      }
+    }
+
+    class MediumFishSystem {
+      constructor(scene) {
+        this.scene = scene;
+        this.fishes = [];
+        
+        if (!CONFIG.mediumFish.enabled) return;
+        
+        const sharedGeometry = ProceduralFishGeometry.create();
+        const fishSize = new THREE.Box3().setFromBufferAttribute(sharedGeometry.attributes.position);
+        const totalLength = fishSize.max.x;
+        
+        const colors = [
+          0xff9f1c, 0xffbf69, 0xffffff, 0x2ec4b6,
+          0xff3333, 0x33ff33, 0x3366ff, 0xffaa33,
+          0xff33ff, 0x33ffff, 0xffff33, 0xff6633
+        ];
+        
+        for (let i = 0; i < CONFIG.mediumFish.count; i++) {
+          const color = colors[i % colors.length];
+          const scale = CONFIG.mediumFish.scale.min + Math.random() * (CONFIG.mediumFish.scale.max - CONFIG.mediumFish.scale.min);
+          const fish = new MediumFish(color, scale, scene, sharedGeometry);
+          
+          if (fish.mesh.material.userData.uniforms) {
+            fish.mesh.material.userData.uniforms.totalLength.value = totalLength;
+          }
+          
+          this.fishes.push(fish);
+        }
+      }
+      
+      update(time, delta) {
+        const fishes = this.fishes;
+        const count = fishes.length;
+        
+        // Reset separation velocities
+        for (let i = 0; i < count; i++) {
+          fishes[i].separationVelocity.set(0, 0, 0);
+        }
+        
+        // Boid Separation Logic - steer away from nearby fish BEFORE collision
+        const separationRadius = CONFIG.mediumFish.separationRadius;
+        const separationStrength = CONFIG.mediumFish.separationStrength;
+        
+        for (let i = 0; i < count; i++) {
+          const fi = fishes[i];
+          const posI = fi.mesh.position;
+          let neighborCount = 0;
+          
+          for (let j = 0; j < count; j++) {
+            if (i === j) continue;
+            
+            const fj = fishes[j];
+            const posJ = fj.mesh.position;
+            
+            const dx = posI.x - posJ.x;
+            const dz = posI.z - posJ.z;
+            const distance = Math.sqrt(dx * dx + dz * dz);
+            
+            // If fish is within separation radius, steer away
+            if (distance > 0 && distance < separationRadius) {
+              const force = (separationRadius - distance) / separationRadius;
+              const nx = dx / distance;
+              const nz = dz / distance;
+              
+              fi.separationVelocity.x += nx * force * separationStrength;
+              fi.separationVelocity.z += nz * force * separationStrength;
+              neighborCount++;
+            }
+          }
+          
+          // Average separation force
+          if (neighborCount > 0) {
+            fi.separationVelocity.divideScalar(neighborCount);
+          }
+        }
+        
+        // Collision detection for close encounters
+        for (let i = 0; i < count; i++) {
+          const fi = fishes[i];
+          const posI = fi.mesh.position;
+          const radiusI = fi.boundingRadius;
+          
+          for (let j = i + 1; j < count; j++) {
+            const fj = fishes[j];
+            const posJ = fj.mesh.position;
+            const radiusJ = fj.boundingRadius;
+            
+            const dx = posI.x - posJ.x;
+            const dz = posI.z - posJ.z;
+            const distance = Math.sqrt(dx * dx + dz * dz);
+            const minDistance = radiusI + radiusJ;
+            
+            // Emergency push if fish actually collide
+            if (distance > 0 && distance < minDistance) {
+              const pushStrength = CONFIG.mediumFish.collisionPushStrength;
+              const overlap = minDistance - distance;
+              
+              const nx = dx / distance;
+              const nz = dz / distance;
+              
+              const pushFactor = overlap * pushStrength * 0.5;
+              
+              const immediatePush = overlap * 0.75;
+              posI.x += nx * immediatePush * 0.5;
+              posI.z += nz * immediatePush * 0.5;
+              posJ.x -= nx * immediatePush * 0.5;
+              posJ.z -= nz * immediatePush * 0.5;
+              
+              fi.dodgeVelocity.x += nx * pushFactor;
+              fi.dodgeVelocity.z += nz * pushFactor;
+              
+              fj.dodgeVelocity.x -= nx * pushFactor;
+              fj.dodgeVelocity.z -= nz * pushFactor;
+            }
+          }
+        }
+        
+        this.fishes.forEach(fish => fish.update(time, delta));
+      }
+    }
+
+    // ========== GROUP 2: SMALL FISH (FAST CIRCULAR SWIMMING) ==========
+    class SmallFishSystem {
+      constructor(scene) {
+        this.scene = scene;
+        this.fishes = [];
+        
+        if (!CONFIG.smallFish.enabled) return;
+        
+        const bodyGeo = new THREE.ConeGeometry(0.25, 1.0, 8);
+        bodyGeo.rotateZ(-Math.PI / 2);
+        
+        const tailGeo = new THREE.ConeGeometry(0.3, 0.4, 3);
+        tailGeo.rotateZ(Math.PI / 2);
+        tailGeo.translate(-0.6, 0, 0);
+        
+        const fishGeo = BufferGeometryUtils.mergeBufferGeometries([bodyGeo, tailGeo]);
+        fishGeo.scale(CONFIG.smallFish.scale, CONFIG.smallFish.scale, CONFIG.smallFish.scale);
+        
+        const colors = [0xff9f1c, 0xffbf69, 0xffffff, 0x2ec4b6, 0xff6b6b, 0x4ecdc4];
+        
+        for (let i = 0; i < CONFIG.smallFish.count; i++) {
+          const mat = new THREE.ShaderMaterial({
+            uniforms: {
+              uTime: { value: 0 },
+              uOffset: { value: Math.random() * 100 },
+              uColor: { value: new THREE.Color(colors[Math.floor(Math.random() * colors.length)]) }
+            },
+            vertexShader: smallFishVertexShader,
+            fragmentShader: smallFishFragmentShader
+          });
+          
+          const fish = new THREE.Mesh(fishGeo, mat);
+          
+          const phase = Math.random() * Math.PI * 2;
+          const radius = CONFIG.smallFish.circularRadius.min + 
+                        (CONFIG.smallFish.circularRadius.max - CONFIG.smallFish.circularRadius.min) * Math.random();
+          const depth = CONFIG.smallFish.depthRange.min + 
+                       Math.random() * (CONFIG.smallFish.depthRange.max - CONFIG.smallFish.depthRange.min);
+          
+          fish.position.set(
+            Math.cos(phase) * radius,
+            depth,
+Math.sin(phase) * radius
+          );
+          
+          fish.userData = {
+            speed: CONFIG.smallFish.speed.min + Math.random() * (CONFIG.smallFish.speed.max - CONFIG.smallFish.speed.min),
+            phase: phase,
+            radius: radius,
+            depth: depth
+          };
+          
+          this.scene.add(fish);
+          this.fishes.push(fish);
+        }
+      }
+      
+      update(time) {
+        this.fishes.forEach(fish => {
+          fish.material.uniforms.uTime.value = time;
+          
+          const d = fish.userData;
+          const angle = time * CONFIG.smallFish.circularSpeed * d.speed + d.phase;
+          
+          fish.position.x = Math.cos(angle) * d.radius;
+          fish.position.z = Math.sin(angle) * d.radius;
+          fish.rotation.y = -angle + Math.PI / 2;
+          fish.position.y = d.depth + Math.sin(time + d.phase) * 0.5;
+        });
+      }
+    }
+
+    // ========== GROUP 4: STINGRAY (GLIDING MOTION) ==========
+    class Stingray {
+      constructor(scene) {
+        this.group = new THREE.Group();
+        // animTime random start ใน same unit กับ changeTargetTime
+        this.animTime = Math.random() * 30;
+        
+        // Random scale with chance for giant
+        const rand = Math.random();
+        let scale;
+        if (rand > (1 - CONFIG.stingray.giantChance)) {
+          scale = CONFIG.stingray.giantScale.min + Math.random() * 
+                  (CONFIG.stingray.giantScale.max - CONFIG.stingray.giantScale.min);
+        } else {
+          scale = CONFIG.stingray.scaleRange.min + Math.random() * 
+                  (CONFIG.stingray.scaleRange.max - CONFIG.stingray.scaleRange.min);
+        }
+        
+        this.group.scale.set(scale, scale, scale);
+        this.radius = scale * 2.5;
+        
+        // speed เป็น units/second (ปรับจาก original units/frame * 60fps)
+        const baseSpeed = CONFIG.stingray.speed.min + Math.random() * 
+                         (CONFIG.stingray.speed.max - CONFIG.stingray.speed.min);
+        this.moveSpeedPerSec = (scale > 3 ? baseSpeed * 0.5 : baseSpeed) * 60;
+        
+        const angle = Math.random() * Math.PI * 2;
+        const depthY = CONFIG.stingray.depthRange.min + Math.random() * 
+                      (CONFIG.stingray.depthRange.max - CONFIG.stingray.depthRange.min);
+        
+        this.direction = new THREE.Vector3(
+          Math.cos(angle), 
+          (Math.random() - 0.5) * 0.05,  // Minimal Y movement
+          Math.sin(angle)
+        ).normalize();
+        this.targetDirection = this.direction.clone();
+        
+        this.group.position.set(
+          (Math.random() - 0.5) * 100,
+          depthY,
+          (Math.random() - 0.5) * 100
+        );
+        
+        this.changeTargetTime = this.animTime + (10 + Math.random() * 20) * 3 * CONFIG.stingray.flapSpeed;
+        this.currentRoll = 0;
+        
+        this.initMesh();
+        scene.add(this.group);
+      }
+      
+      initMesh() {
+        // Create stingray body shape
+        const shape = new THREE.Shape();
+        shape.moveTo(0, -1.8);
+        shape.bezierCurveTo(1.7, -1.6, 3.2, -0.8, 3.2, 0);
+        shape.bezierCurveTo(3.2, 0.8, 1.4, 1.6, 0, 1.8);
+        shape.bezierCurveTo(-1.4, 1.6, -3.2, 0.8, -3.2, 0);
+        shape.bezierCurveTo(-3.2, -0.8, -1.7, -1.6, 0, -1.8);
+        
+        const geometry = new THREE.ExtrudeGeometry(shape, {
+          depth: 0,
+          bevelEnabled: true,
+          bevelThickness: CONFIG.stingray.bodyDepth / 2,
+          bevelSize: 0.08,
+          bevelSegments: 32
+        });
+        
+        // Apply wing taper
+        const pos = geometry.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const x = pos.getX(i);
+          const z = pos.getZ(i);
+          
+          const distFromCenter = Math.abs(x) / 3.2;
+          const taperFactor = THREE.MathUtils.lerp(1.0, CONFIG.stingray.wingTaper, distFromCenter);
+          
+          const centeredZ = z - (CONFIG.stingray.bodyDepth / 2);
+          pos.setZ(i, (centeredZ * taperFactor) + (CONFIG.stingray.bodyDepth / 2));
+        }
+        
+        this.initialPositions = new Float32Array(pos.array);
+        
+        // Simple material without logo texture
+        const bodyMaterial = new THREE.MeshPhongMaterial({
+          color: CONFIG.stingray.bodyColor,
+          shininess: 30,
+          specular: 0x444444
+        });
+        
+        this.mesh = new THREE.Mesh(geometry, bodyMaterial);
+        this.mesh.rotation.x = -Math.PI / 2;
+        this.group.add(this.mesh);
+        
+        // Eyes
+        const eyeGeo = new THREE.SphereGeometry(0.12, 16, 16);
+        const eyeMaterial = new THREE.MeshPhongMaterial({
+          color: CONFIG.stingray.eyeColor,
+          emissive: CONFIG.stingray.eyeColor,
+          emissiveIntensity: 0.6,
+          shininess: 100
+        });
+        
+        this.eyeL = new THREE.Mesh(eyeGeo, eyeMaterial);
+        this.eyeR = new THREE.Mesh(eyeGeo, eyeMaterial);
+        
+        const eyeX = 0.45;
+        const eyeY = 1.5;
+        const eyeDistFromCenter = eyeX / 3.2;
+        const eyeTaperFactor = THREE.MathUtils.lerp(1.0, CONFIG.stingray.wingTaper, eyeDistFromCenter);
+        this.eyeZPos = (CONFIG.stingray.bodyDepth / 2) * eyeTaperFactor;
+        
+        this.mesh.add(this.eyeL, this.eyeR);
+        
+        // Tail - single cone with vertex wave animation
+        const tailLength = 4.0;
+        const tailGeo = new THREE.ConeGeometry(
+          0.06, tailLength, 8, CONFIG.stingray.tailCount
+        );
+        // Shift so base (wide end) sits at y=1.8 on the body
+        tailGeo.translate(0, tailLength / 2 + 1.8, 0);
+        
+        this.tailInitPos = new Float32Array(tailGeo.attributes.position.array);
+        this.tailMinY = 1.8;
+        this.tailLength = tailLength;
+        
+        const tailMaterial = new THREE.MeshPhongMaterial({
+          color: CONFIG.stingray.tailColor,
+          shininess: 20
+        });
+        this.tailMesh = new THREE.Mesh(tailGeo, tailMaterial);
+        this.mesh.add(this.tailMesh);
+      }
+      
+      update(time, delta, allRays) {
+        // delta is seconds (0.016 per frame)
+        // Original used milliseconds (16 per frame)
+        // So multiply by 1000 to match original behavior
+        const deltaMs = delta * 1000;
+        this.animTime += deltaMs * 0.003 * CONFIG.stingray.flapSpeed;
+        const t = this.animTime;
+        
+        // Change direction periodically (t compare in animTime units)
+        if (t > this.changeTargetTime) {
+          const angle = Math.atan2(this.direction.x, this.direction.z) + 
+                       (Math.random() - 0.5) * Math.PI * 0.5;
+          this.targetDirection.set(
+            Math.sin(angle),
+            (Math.random() - 0.5) * 0.05,
+            Math.cos(angle)
+          ).normalize();
+          // changeTargetTime in same units as t: ~(10..30) * 1000 * 0.003 * flapSpeed
+          this.changeTargetTime = t + (10 + Math.random() * 20) * 3 * CONFIG.stingray.flapSpeed;
+        }
+        
+        // Separation behavior
+        const separationVec = new THREE.Vector3();
+        let count = 0;
+        for (let other of allRays) {
+          if (other === this) continue;
+          const dist = this.group.position.distanceTo(other.group.position);
+          const minDist = (this.radius + other.radius) + CONFIG.stingray.separationDist;
+          if (dist < minDist) {
+            const diff = new THREE.Vector3()
+              .subVectors(this.group.position, other.group.position);
+            diff.normalize().divideScalar(Math.max(0.1, dist));
+            separationVec.add(diff);
+            count++;
+          }
+        }
+        if (count > 0) {
+          separationVec.divideScalar(count);
+          this.targetDirection.add(
+            separationVec.multiplyScalar(CONFIG.stingray.separationForce)
+          ).normalize();
+        }
+        
+        // Bound checking
+        if (this.group.position.length() > CONFIG.bounds.x.max) {
+          this.targetDirection.lerp(
+            new THREE.Vector3().copy(this.group.position).negate().normalize(),
+            0.02
+          ).normalize();
+        }
+        
+        // Smooth rotation with roll
+        const lastY = this.group.rotation.y;
+        const dummy = new THREE.Object3D();
+        dummy.position.copy(this.group.position);
+        dummy.lookAt(
+          new THREE.Vector3().copy(this.group.position).add(this.targetDirection)
+        );
+        this.group.quaternion.rotateTowards(dummy.quaternion, CONFIG.stingray.turnSpeed);
+        
+        let turnDiff = this.group.rotation.y - lastY;
+        if (turnDiff > Math.PI) turnDiff -= Math.PI * 2;
+        if (turnDiff < -Math.PI) turnDiff += Math.PI * 2;
+        this.currentRoll = THREE.MathUtils.lerp(this.currentRoll, -turnDiff * 30, 0.05);
+        this.mesh.rotation.y = this.currentRoll;
+        
+        this.group.translateZ(this.moveSpeedPerSec * delta);
+        
+        // Lock stingray to depth range (prevent floating above water)
+        const minY = CONFIG.stingray.depthRange.min;
+        const maxY = CONFIG.stingray.depthRange.max;
+        if (this.group.position.y > maxY) {
+          this.group.position.y = THREE.MathUtils.lerp(this.group.position.y, maxY, 0.1);
+        } else if (this.group.position.y < minY) {
+          this.group.position.y = THREE.MathUtils.lerp(this.group.position.y, minY, 0.1);
+        }
+        
+        // Wing flapping animation
+        const posAttr = this.mesh.geometry.attributes.position;
+        for (let i = 0; i < posAttr.count; i++) {
+          const x = this.initialPositions[i * 3];
+          const y = this.initialPositions[i * 3 + 1];
+          const pz = this.initialPositions[i * 3 + 2];
+          
+          const d = Math.abs(x);
+          const flapAmp = (d <= 0.4 ? d * 0.1 : (d - 0.4) * 1.2);
+          const wave = Math.sin(t + d * 1.8 - y * 0.5) * 0.35 * flapAmp * CONFIG.stingray.flapStrength;
+          
+          posAttr.setZ(i, pz + wave);
+        }
+        posAttr.needsUpdate = true;
+        
+        // Eye animation
+        const getW = (x, y) => {
+          const d = Math.abs(x);
+          return Math.sin(t + d * 1.8 - y * 0.5) * 0.35 * 
+                 (d <= 0.4 ? d * 0.1 : (d - 0.4) * 1.2) * CONFIG.stingray.flapStrength;
+        };
+        
+        const eyeX = 0.45;
+        const eyeY = 1.5;
+        const eyeHover = 0.08;
+        const surfaceZ = (CONFIG.stingray.bodyDepth / 2) + this.eyeZPos;
+        
+        this.eyeL.position.set(-eyeX, -eyeY, surfaceZ + eyeHover + getW(-eyeX, -eyeY));
+        this.eyeR.position.set(eyeX, -eyeY, surfaceZ + eyeHover + getW(eyeX, -eyeY));
+        
+        // Tail animation - vertex wave, amplitude grows toward tip
+        const tailAttr = this.tailMesh.geometry.attributes.position;
+        for (let vi = 0; vi < tailAttr.count; vi++) {
+          const bx = this.tailInitPos[vi * 3];
+          const by = this.tailInitPos[vi * 3 + 1];
+          const vt = Math.max(0, (by - this.tailMinY) / this.tailLength); // 0=base 1=tip
+          const amp = vt * vt; // quadratic: base barely moves, tip swings wide
+          const wave = Math.sin(t * 2.5 - vt * 6.0) * 0.55 * amp;
+          tailAttr.setX(vi, bx + wave);
+        }
+        tailAttr.needsUpdate = true;
+      }
+    }
+
+    class StingraySystem {
+      constructor(scene) {
+        this.scene = scene;
+        this.stingrays = [];
+        
+        if (!CONFIG.stingray.enabled) return;
+        
+        for (let i = 0; i < CONFIG.stingray.count; i++) {
+          this.stingrays.push(new Stingray(scene));
+        }
+      }
+      
+      update(time, delta) {
+        this.stingrays.forEach(ray => ray.update(time, delta, this.stingrays));
+      }
+    }
+
+    // ========== GROUP 3: BIG FISH (FAST CIRCULAR SWIMMING) ==========
+    class BigFishSystem {
+      constructor(scene) {
+        this.scene = scene;
+        this.fishes = [];
+        
+        if (!CONFIG.bigFish.enabled) return;
+        
+        const sharedGeometry = ProceduralFishGeometry.create();
+        const fishSize = new THREE.Box3().setFromBufferAttribute(sharedGeometry.attributes.position);
+        const totalLength = fishSize.max.x;
+        
+        const colors = [
+          0xff3333, 0x33ff33, 0x3366ff, 0xffaa33,
+          0xff33ff, 0x33ffff, 0xffff33, 0xf77f00
+        ];
+        
+        for (let i = 0; i < CONFIG.bigFish.count; i++) {
+          const color = colors[i % colors.length];
+          const scale = CONFIG.bigFish.scale.min + Math.random() * (CONFIG.bigFish.scale.max - CONFIG.bigFish.scale.min);
+          
+          const material = ProceduralFishMaterial.create(color);
+          const mesh = new THREE.Mesh(sharedGeometry, material);
+          mesh.scale.setScalar(scale);
+          
+          if (material.userData.uniforms) {
+            material.userData.uniforms.totalLength.value = totalLength;
+          }
+          
+          const phase = Math.random() * Math.PI * 2;
+          const radius = CONFIG.bigFish.circularRadius.min + 
+                        (CONFIG.bigFish.circularRadius.max - CONFIG.bigFish.circularRadius.min) * Math.random();
+          const depth = CONFIG.bigFish.depthRange.min + 
+                       Math.random() * (CONFIG.bigFish.depthRange.max - CONFIG.bigFish.depthRange.min);
+          
+          mesh.position.set(
+            Math.cos(phase) * radius,
+            depth,
+            Math.sin(phase) * radius
+          );
+          
+          const fishData = {
+            mesh: mesh,
+            speed: CONFIG.bigFish.speed.min + Math.random() * (CONFIG.bigFish.speed.max - CONFIG.bigFish.speed.min),
+            phase: phase,
+            radius: radius,
+            depth: depth
+          };
+          
+          this.scene.add(mesh);
+          this.fishes.push(fishData);
+        }
+      }
+      
+      update(time) {
+        this.fishes.forEach(fish => {
+          if (fish.mesh.material && fish.mesh.material.userData.uniforms) {
+            fish.mesh.material.userData.uniforms.time.value = time * 1.5;
+          }
+          
+          const angle = time * CONFIG.bigFish.circularSpeed * fish.speed + fish.phase;
+          
+          fish.mesh.position.x = Math.cos(angle) * fish.radius;
+          fish.mesh.position.z = Math.sin(angle) * fish.radius;
+          fish.mesh.rotation.y = -angle + Math.PI / 2;
+          fish.mesh.position.y = fish.depth + Math.sin(time * 1.5 + fish.phase) * 0.8;
+        });
+      }
+    }
+
+    // ========== OCEAN ==========
+    class Ocean {
+      constructor(scene, sun) {
+        const geo = new THREE.PlaneGeometry(
+          CONFIG.ocean.size,
+          CONFIG.ocean.size,
+          CONFIG.ocean.segments,
+          CONFIG.ocean.segments
+        );
+        geo.rotateX(-Math.PI / 2);
+        
+        this.material = new THREE.ShaderMaterial({
+          uniforms: {
+            uTime: { value: 0 },
+            uDeepColor: { value: new THREE.Color(CONFIG.ocean.deepColor) },
+            uSurfaceColor: { value: new THREE.Color(CONFIG.ocean.surfaceColor) },
+            uLightPos: { value: sun.position }
+          },
+          vertexShader: waterVertexShader,
+          fragmentShader: waterFragmentShader,
+          transparent: true,
+          side: THREE.DoubleSide,
+          depthWrite: true,
+          depthTest: true
+        });
+        
+        this.mesh = new THREE.Mesh(geo, this.material);
+        scene.add(this.mesh);
+      }
+      
+      update(time) {
+        this.material.uniforms.uTime.value = time;
+      }
+    }
+
+    // ========== DEVICE DETECTION AND CONTROL HINTS ==========
+    function initControlHints() {
+      const mouseIcon = document.getElementById('mouseIcon');
+      const touchIcon = document.getElementById('touchIcon');
+      const tabletIcon = document.getElementById('tabletIcon');
+      const hybridIcon = document.getElementById('hybridIcon');
+      const pcHint = document.getElementById('pcHint');
+      const mobileHint = document.getElementById('mobileHint');
+      const tabletHint = document.getElementById('tabletHint');
+      const hybridHint = document.getElementById('hybridHint');
+      
+      // Enhanced device detection
+      const hasTouch = 'ontouchstart' in window;
+      const hasMouse = window.matchMedia('(pointer: fine)').matches;
+      const screenWidth = window.innerWidth;
+      const userAgent = navigator.userAgent.toLowerCase();
+      
+      // Device classification
+      let deviceType = 'desktop';
+      
+      if (hasTouch && hasMouse) {
+        deviceType = 'hybrid';
+      } else if (hasTouch) {
+        if (screenWidth >= 768 && screenWidth <= 1024) {
+          deviceType = 'tablet';
+        } else if (screenWidth < 768) {
+          deviceType = 'mobile';
+        } else {
+          deviceType = 'tablet';
+        }
+      } else {
+        deviceType = 'desktop';
+      }
+      
+      // Override for specific devices
+      if (userAgent.includes('ipad') || userAgent.includes('tablet')) {
+        deviceType = 'tablet';
+      }
+      
+      // Hide all icons and hints first
+      [mouseIcon, touchIcon, tabletIcon, hybridIcon].forEach(icon => {
+        if (icon) icon.classList.add('hidden');
+      });
+      [pcHint, mobileHint, tabletHint, hybridHint].forEach(hint => {
+        if (hint) hint.classList.add('hidden');
+      });
+      
+      // Show appropriate icon and hint
+      switch (deviceType) {
+        case 'desktop':
+          if (mouseIcon && pcHint) {
+            mouseIcon.classList.remove('hidden');
+            pcHint.classList.remove('hidden');
+          }
+          break;
+        case 'mobile':
+          if (touchIcon && mobileHint) {
+            touchIcon.classList.remove('hidden');
+            mobileHint.classList.remove('hidden');
+          }
+          break;
+        case 'tablet':
+          if (tabletIcon && tabletHint) {
+            tabletIcon.classList.remove('hidden');
+            tabletHint.classList.remove('hidden');
+          }
+          break;
+        case 'hybrid':
+          if (hybridIcon && hybridHint) {
+            hybridIcon.classList.remove('hidden');
+            hybridHint.classList.remove('hidden');
+          }
+          break;
+      }
+      
+      // Auto-hide hints after user interaction
+      let interactionCount = 0;
+      const hints = document.getElementById('controlHints');
+      
+      const hideHints = () => {
+        interactionCount++;
+        if (interactionCount > 3) {
+          hints.style.opacity = '0.3';
+          setTimeout(() => {
+            if (hints.style.opacity === '0.3') {
+              hints.classList.add('hidden');
+            }
+          }, 3000);
+        }
+      };
+      
+      // Listen for user interactions
+      document.addEventListener('mousedown', hideHints);
+      document.addEventListener('touchstart', hideHints);
+      document.addEventListener('wheel', hideHints);
+      
+      // Debug log for development
+      console.log(`📱 Device detected: ${deviceType} (touch: ${hasTouch}, mouse: ${hasMouse}, width: ${screenWidth}px)`);
+      
+      // Auto-hide info div on small screens after 10 seconds
+      const infoDiv = document.getElementById('overlay');
+      if (infoDiv && screenWidth < 768) {
+        // Set transition first
+        infoDiv.style.transition = 'opacity 1s ease-out';
+        setTimeout(() => {
+          // Trigger fade out
+          infoDiv.style.opacity = '0';
+          // Wait for transition to complete before hiding
+          setTimeout(() => {
+            infoDiv.style.display = 'none';
+          }, 1000);
+        }, 10000);
+      }
+    }
+
+    // ========== MAIN APPLICATION ==========
+    class OceanEcosystemApp {
+      constructor() {
+        this.scene = new THREE.Scene();
+        this.camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 1000);
+        this.renderer = new THREE.WebGLRenderer({ antialias: true });
+        this.clock = new THREE.Clock();
+        
+        this.init();
+      }
+      
+      init() {
+        // Scene setup
+        this.scene.background = new THREE.Color(CONFIG.scene.backgroundColor);
+        this.scene.fog = new THREE.Fog(CONFIG.scene.backgroundColor, CONFIG.scene.fogNear, CONFIG.scene.fogFar);
+        
+        // Renderer setup
+        this.renderer.setSize(innerWidth, innerHeight);
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        this.renderer.outputEncoding = THREE.sRGBEncoding;
+        this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        this.renderer.toneMappingExposure = 0.8;
+        document.body.appendChild(this.renderer.domElement);
+        
+        // Camera setup
+        this.camera.position.set(
+          CONFIG.camera.position.x,
+          CONFIG.camera.position.y,
+          CONFIG.camera.position.z
+        );
+        
+        // Controls setup
+        this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+        this.controls.enablePan = false;
+        this.controls.enableDamping = true;
+        this.controls.dampingFactor = 0.05;
+        this.controls.rotateSpeed = 0.5;
+        this.controls.maxPolarAngle = THREE.MathUtils.degToRad(CONFIG.camera.maxPolarAngle);
+        this.controls.minDistance = CONFIG.camera.minDistance;
+        this.controls.maxDistance = CONFIG.camera.maxDistance;
+        this.controls.target.set(
+          CONFIG.camera.target.x,
+          CONFIG.camera.target.y,
+          CONFIG.camera.target.z
+        );
+        this.controls.update();
+        
+        // Lighting setup
+        this.scene.add(new THREE.AmbientLight(0xffffff, 0.4));
+        this.sun = new THREE.DirectionalLight(0xffffff, 1.0);
+        this.sun.position.set(20, 100, 20);
+        this.scene.add(this.sun);
+        
+        // Create ocean
+        this.ocean = new Ocean(this.scene, this.sun);
+        
+        // Create fish groups
+        this.mediumFishSystem = new MediumFishSystem(this.scene);
+        this.smallFishSystem = new SmallFishSystem(this.scene);
+        this.bigFishSystem = new BigFishSystem(this.scene);
+        this.stingraySystem = new StingraySystem(this.scene);
+        
+        // Event handlers
+        window.addEventListener('resize', () => this.onResize());
+        
+        // Start animation
+        this.animate();
+        
+        // Log info
+        console.log(`🌊 Ocean Ecosystem v2 Initialized`);
+        if (CONFIG.mediumFish.enabled) {
+          console.log(`🐟 Group 1: ${CONFIG.mediumFish.count} Medium Fish (AI navigation + Boid Separation, fast)`);
+        }
+        if (CONFIG.smallFish.enabled) {
+          console.log(`🐠 Group 2: ${CONFIG.smallFish.count} Small Fish (Circular, fast)`);
+        }
+        if (CONFIG.bigFish.enabled) {
+          console.log(`🦈 Group 3: ${CONFIG.bigFish.count} Big Fish (Circular, fast, large radius)`);
+        }
+        if (CONFIG.stingray.enabled) {
+          console.log(`🦈 Group 4: ${CONFIG.stingray.count} Stingrays (Gliding motion, elegant)`);
+        }
+        console.log(`✨ Procedural Fish by prisoner849`);
+      }
+      
+      onResize() {
+        this.camera.aspect = innerWidth / innerHeight;
+        this.camera.updateProjectionMatrix();
+        this.renderer.setSize(innerWidth, innerHeight);
+      }
+      
+      animate() {
+        requestAnimationFrame(() => this.animate());
+        
+        const delta = Math.min(0.033, this.clock.getDelta());
+        const time = this.clock.getElapsedTime();
+        
+        // Update ocean
+        this.ocean.update(time);
+        
+        // Update fish groups
+        this.mediumFishSystem.update(time, delta);
+        this.smallFishSystem.update(time);
+        this.bigFishSystem.update(time);
+        this.stingraySystem.update(time, delta);
+        
+        // Update controls
+        this.controls.update();
+        
+        // Render
+        this.renderer.render(this.scene, this.camera);
+      }
+    }
+
+    // ========== START APPLICATION ==========
+    window.addEventListener('DOMContentLoaded', () => {
+      const app = new OceanEcosystemApp();
+      window.__oceanEcosystemApp = app;
+      
+      // Initialize control hints
+      initControlHints();
+    });
+
+  </script>
+</body>
+</html>
